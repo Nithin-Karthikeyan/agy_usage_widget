@@ -64,7 +64,7 @@ impl QuotaBucket {
 /// A group of models sharing the same quota pool (e.g. "Gemini Models").
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuotaGroup {
-    pub name: String
+    pub name: String,
     pub description: Option<String>,
     pub buckets: Vec<QuotaBucket>,
 }
@@ -87,12 +87,13 @@ impl QuotaSnapshot {
         // Hint: `.iter().flat_map(|g| &g.buckets).find(|b| b.id == "gemini-5h")`
 
         for group in &self.groups {
-            for bucket in &self.buckets {
+            for bucket in &group.buckets {
                 if bucket.id == "gemini-5h" {
                     return Some(bucket);
                 }
             }
         }
+        None
     }
 }
 

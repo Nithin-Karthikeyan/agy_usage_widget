@@ -75,10 +75,13 @@ pub fn parse_usage_json(raw: &str, fetched_at: DateTime<Utc>) -> Result<QuotaSna
             let buckets = g
                 .buckets
                 .into_iter()
-                .map(|b| {
-                    // TODO (3): Construct and return a `QuotaBucket { ... }` from `b`.
-                    // Every field name in `RawBucket` matches `QuotaBucket`!
-                    todo!("map RawBucket fields into QuotaBucket")
+                .map(|b| QuotaBucket {
+                    id: b.id,
+                    name: b.name,
+                    window: b.window,
+                    remaining_fraction: b.remaining_fraction,
+                    reset_time: b.reset_time,
+                    description: b.description,
                 })
                 .collect();
 
@@ -223,8 +226,30 @@ mod tests {
         let clock = FakeClock { now };
         assert_eq!(seconds_until_reset(gemini_5h, &clock), Some(3600));
 
-        // TODO (4): Test BOTH edge cases below by creating a second FakeClock:
-        //   a) Exact boundary: clock == reset_time -> expects `Some(0)`
-        //   b) Past due:       clock >  reset_time -> expects `Some(0)`
+        // Exact boundary: clock == reset_time -> must clamp to Some(0).
+        let at_reset = "2026-12-23T11:11:50Z".parse::<DateTime<Utc>>().unwrap();
+        assert_eq!(
+            seconds_until_reset(gemini_5h, &FakeClock { now: at_reset }),
+            Some(0)
+        );
+
+        // Past due: clock > reset_time -> must still return Some(0), never negative.
+        let past_reset = "2026-12-23T12:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        assert_eq!(
+            seconds_until_reset(gemini_5h, &FakeClock { now: past_reset }),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn missing_binary_returns_cli_not_found() {
+        let provider = AntigravityProvider {
+            binary_path: "/nonexistent/path/to/agy".to_string(),
+        };
+        let clock = FakeClock {
+            now: "2026-12-23T10:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+        };
+        let err = provider.fetch_quota(&clock).unwrap_err();
+        assert!(matches!(err, ProviderError::CliNotFound(_)));
     }
 }

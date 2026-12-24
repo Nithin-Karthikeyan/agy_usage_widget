@@ -1,12 +1,8 @@
-//! Entry point for `agy-usage-d` (the Antigravity usage background daemon).
+//! Binary entry point for `agy-usage-d` (the Antigravity usage daemon).
 //!
-//! WHY declare `mod domain;` and `mod providers;` explicitly?
-//! Unlike Python (which discovers `.py` files on import), Rust requires you
-//! to declare the module tree from the crate root (`main.rs`).
-
-mod domain;
-mod providers;
+//! Business logic lives in the library crate (`src/lib.rs`) so integration
+//! tests under `tests/` can reuse the exact same modules.
 
 fn main() {
-    println!("agy-usage-d Phase 1 skeleton ready — run `cargo test` once TODOs are filled!");
+    println!("agy-usage-d Phase 1 ready — daemon IPC comes in Phase 2.");
 }

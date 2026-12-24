@@ -33,20 +33,12 @@ pub struct ProviderCapabilities {
 /// - `Serialize` / `Deserialize` -> JSON conversion via `serde`
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct QuotaBucket {
-    // TODO (1): Add the 6 normalized fields for a quota bucket:
-    //   - `pub id: String`                 (e.g. "gemini-5h")
-    //   - `pub name: String`               (e.g. "Five Hour Limit Remaining")
-    //   - `pub window: String`             (e.g. "5h" or "weekly")
-    //   - `pub remaining_fraction: f64`    (0.0 ..= 1.0)
-    //   - `pub reset_time: Option<DateTime<Utc>>`   // None when unused (like 100% 3p buckets!)
-    //   - `pub description: Option<String>`         // Optional human text from CLI
-    pub id: String, // example: gemini-5h
-    pub name: String, // example: Five Hour Limit Remaining
-    pub window: String, // example: 5h or weekly
-    pub remaining_fraction: f64, // ex: 0.0 to 1.0, is float 64 bit
-    pub reset_time: Option<DateTime<Utc>>, // ex: defaults to None when data not available. Else its Datetime
-    pub description: Option<String>, // Human text from CLI (Optional)
-
+    pub id: String,                          // e.g. "gemini-5h"
+    pub name: String,                        // e.g. "Five Hour Limit Remaining"
+    pub window: String,                      // e.g. "5h" or "weekly"
+    pub remaining_fraction: f64,             // 0.0..=1.0
+    pub reset_time: Option<DateTime<Utc>>,   // None when unused (like 100% 3p buckets)
+    pub description: Option<String>,         // Optional human text from CLI
 }
 
 impl QuotaBucket {
@@ -54,9 +46,7 @@ impl QuotaBucket {
     ///
     /// Example: `0.2925597` -> `29`, `0.987327` -> `99`, `1.0` -> `100`.
     pub fn remaining_percent(&self) -> u8 {
-        // TODO (2a): Clamp `self.remaining_fraction` to 0.0..=1.0,
-        // multiply by 100.0, `.round()`, and cast `as u8`.
-        // Hint: `self.remaining_fraction.clamp(0.0, 1.0)`
+        // Clamp first so malformed values like `-0.1` or `1.5` never overflow `u8`.
         (self.remaining_fraction.clamp(0.0, 1.0) * 100.0).round() as u8
     }
 }
@@ -83,9 +73,6 @@ impl QuotaSnapshot {
     /// Your design choice (1C): **always show `gemini-5h` first**, and fall
     /// back gracefully to `None` if a plan/account doesn't expose it.
     pub fn primary_bucket(&self) -> Option<&QuotaBucket> {
-        // TODO (2b): Search `self.groups` for a bucket whose `id == "gemini-5h"`.
-        // Hint: `.iter().flat_map(|g| &g.buckets).find(|b| b.id == "gemini-5h")`
-
         for group in &self.groups {
             for bucket in &group.buckets {
                 if bucket.id == "gemini-5h" {
@@ -95,6 +82,32 @@ impl QuotaSnapshot {
         }
         None
     }
+}
+
+/// Lifecycle state of an AI agent task pushed to the daemon.
+///
+/// Using an enum with `#[serde(rename_all = "snake_case")]` ensures the JSON
+/// API stays clean (`"running"`, `"completed"`, `"cancelled"`) and invalid
+/// states are rejected right at deserialization time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Running,
+    Completed,
+    Cancelled,
+}
+
+/// A live or recently finished task reported by an AI agent hook/adapter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActiveTask {
+    pub id: String,
+    pub provider: String,
+    pub title: String,
+    pub model: String,
+    #[serde(default)]
+    pub tokens_used: u64,
+    pub status: TaskStatus,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// Typed errors for provider operations.
@@ -109,6 +122,8 @@ pub enum ProviderError {
     CliFailed { exit_code: Option<i32>, stderr: String },
     InvalidJson(String),
     UnexpectedStatus(String),
+    Timeout { seconds: u64 },
+    Io(String),
 }
 
 // Implementing `Display` lets us format `ProviderError` nicely with `{}` in logs.
@@ -123,6 +138,10 @@ impl fmt::Display for ProviderError {
             ProviderError::UnexpectedStatus(status) => {
                 write!(f, "unexpected CLI status: {status}")
             }
+            ProviderError::Timeout { seconds } => {
+                write!(f, "provider timed out after {seconds}s")
+            }
+            ProviderError::Io(msg) => write!(f, "I/O error: {msg}"),
         }
     }
 }

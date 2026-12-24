@@ -9,7 +9,12 @@ use crate::domain::{Clock, ProviderCapabilities, ProviderError, QuotaSnapshot};
 pub mod antigravity;
 
 /// Contract every AI agent adapter must fulfill.
-pub trait AgentProvider {
+///
+/// WHY `: Send + Sync`?
+/// In Phase 2 our scheduler runs each provider inside its own async task on
+/// Tokio's multi-threaded runtime. `Send + Sync` is Rust's compile-time
+/// guarantee that a provider can be safely moved/shared across threads.
+pub trait AgentProvider: Send + Sync {
     /// Short stable identifier used in JSON output and SQLite rows (e.g. `"antigravity"`).
     fn name(&self) -> &'static str;
 

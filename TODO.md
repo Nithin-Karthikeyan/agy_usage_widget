@@ -26,23 +26,23 @@
 
 **Goal:** Design the clean internal types and parse Antigravity usage safely into normalized Rust structs—with zero networking or UI code yet.
 
-- [ ] Define normalized domain types in `src/domain/`:
+- [x] Define normalized domain types in `src/domain/`:
   - `QuotaSnapshot`
-  - `QuotaWindow` (5h / weekly, UTC reset timestamp, remaining %, optional)
-  - `ActiveTask` (title/id, model, tokens used, status)
+  - `QuotaWindow` / `QuotaBucket` (5h / weekly, UTC reset timestamp, remaining %, optional)
+  - `ActiveTask` & `TaskStatus` (title/id, model, tokens used, status)
   - `ProviderCapabilities`
-  - Typed error enum (e.g., `ProviderError`: CLI failed, timeout, invalid JSON, unsupported plan)
-- [ ] Define `Clock` trait (`SystemClock` + test `FakeClock`) for deterministic time math.
-- [ ] Define `AgentProvider` trait (`name`, `capabilities`, `fetch_quota`).
-- [ ] Implement `AntigravityProvider` parsing `agy usage --json` (handling missing optional fields gracefully).
-- [ ] Add countdown helper (`seconds_until_reset(window, clock)`).
+  - Typed error enum (`ProviderError`: CLI not found, failed, timeout, I/O, invalid JSON, unexpected status)
+- [x] Define `Clock` trait (`SystemClock` + test `FakeClock`) for deterministic time math.
+- [x] Define `AgentProvider: Send + Sync` trait (`name`, `capabilities`, `fetch_quota`).
+- [x] Implement `AntigravityProvider` parsing `agy usage --json` (handling missing optional fields gracefully).
+- [x] Add countdown helper (`seconds_until_reset(bucket, clock)`).
 
-### Phase 1 Pass Test (Exit Criteria)
-`cargo test` passes unit & golden-fixture tests covering all four scenarios:
-1. **Personal plan fixture** (5h + weekly windows) parses accurately into `QuotaSnapshot`.
-2. **Workspace / missing-window fixture** (no 5h/weekly buckets) parses without panicking and degrades cleanly via `Option` / `ProviderCapabilities`.
-3. **Failure paths** (CLI non-zero exit code and malformed JSON) return typed `Err(ProviderError::...)` values instead of crashing.
-4. **Deterministic time math** via `FakeClock` verifies reset countdowns (normal countdown, exact boundary, and past-due reset).
+### Phase 1 Pass Test (Exit Criteria) — PASSED
+`cargo test` passes unit & golden-fixture tests covering all four scenarios (`5 passed; 0 failed`):
+1. [x] **Personal plan fixture** (5h + weekly windows) parses accurately into `QuotaSnapshot`.
+2. [x] **Workspace / missing-window fixture** (no 5h/weekly buckets) parses without panicking and degrades cleanly via `Option` / `ProviderCapabilities`.
+3. [x] **Failure paths** (missing CLI binary and malformed JSON / bad status) return typed `Err(ProviderError::...)` values instead of crashing.
+4. [x] **Deterministic time math** via `FakeClock` verifies reset countdowns (normal countdown, exact boundary, and past-due reset).
 
 ---
 

@@ -1,8 +1,119 @@
-//! Binary entry point for `agy-usage-d` (the Antigravity usage daemon).
+//! Entry point for `agy-usage-d` (the Antigravity usage background daemon).
 //!
-//! Business logic lives in the library crate (`src/lib.rs`) so integration
-//! tests under `tests/` can reuse the exact same modules.
+//! Wires together:
+//! 1. Shared state cache (`cache::SharedState`)
+//! 2. Provider scheduler loop (`scheduler::spawn_provider_loop`)
+//! 3. Localhost HTTP server (`ipc::serve`)
+//! 4. Graceful shutdown on `SIGINT` (Ctrl+C) and `SIGTERM` (systemd stop)
 
-fn main() {
-    println!("agy-usage-d Phase 1 ready — daemon IPC comes in Phase 2.");
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+
+use agy_usage_d::cache::SharedState;
+use agy_usage_d::domain::{Clock, SystemClock};
+use agy_usage_d::ipc::{AppState, serve};
+use agy_usage_d::providers::AgentProvider;
+use agy_usage_d::providers::antigravity::AntigravityProvider;
+use agy_usage_d::scheduler::{SchedulerConfig, spawn_provider_loop};
+
+/// Default loopback address. Overridable via `AGY_USAGE_BIND`.
+const DEFAULT_BIND_ADDR: &str = "127.0.0.1:47821";
+
+/// Resolves the `agy` binary path.
+///
+/// WHY check `~/.local/bin/agy` explicitly?
+/// When `systemd --user` starts a daemon, `~/.local/bin` is often NOT in the
+/// default `PATH`, even though it works fine inside your interactive shell.
+fn resolve_agy_binary() -> String {
+    if let Ok(explicit) = std::env::var("AGY_BIN") {
+        return explicit;
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        let local_bin = PathBuf::from(home).join(".local/bin/agy");
+        if local_bin.exists() {
+            return local_bin.to_string_lossy().into_owned();
+        }
+    }
+
+    "agy".to_string()
+}
+
+/// Waits for `Ctrl+C` (`SIGINT`) or `SIGTERM` (on Unix/Linux).
+async fn wait_for_shutdown_signal() {
+    let ctrl_c = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("failed to install SIGTERM handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let bind_raw = std::env::var("AGY_USAGE_BIND").unwrap_or_else(|_| DEFAULT_BIND_ADDR.into());
+    let addr: SocketAddr = bind_raw
+        .parse()
+        .unwrap_or_else(|e| panic!("invalid AGY_USAGE_BIND '{bind_raw}': {e}"));
+
+    if !addr.ip().is_loopback() {
+        eprintln!(
+            "WARNING: AGY_USAGE_BIND ({addr}) is not loopback; prefer 127.0.0.1 for local security."
+        );
+    }
+
+    let listener = TcpListener::bind(addr)
+        .await
+        .unwrap_or_else(|e| panic!("failed to bind {addr}: {e}"));
+
+    let clock: Arc<dyn Clock + Send + Sync> = Arc::new(SystemClock);
+    let shared = SharedState::new(clock.now_utc());
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+
+    let agy_provider: Arc<dyn AgentProvider> = Arc::new(AntigravityProvider {
+        binary_path: resolve_agy_binary(),
+    });
+
+    let scheduler_handle = spawn_provider_loop(
+        agy_provider,
+        shared.clone(),
+        Arc::clone(&clock),
+        SchedulerConfig::default(),
+        shutdown_rx.clone(),
+    );
+
+    let app_state = AppState {
+        shared,
+        clock,
+    };
+
+    let server_handle = tokio::spawn(serve(listener, app_state, shutdown_rx));
+
+    eprintln!("agy-usage-d listening on http://{addr}");
+
+    wait_for_shutdown_signal().await;
+    eprintln!("agy-usage-d shutting down cleanly...");
+    let _ = shutdown_tx.send(true);
+
+    let _ = server_handle.await;
+    let _ = scheduler_handle.await;
 }

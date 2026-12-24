@@ -166,18 +166,23 @@ impl Clock for SystemClock {
     }
 }
 
-/// Computes seconds remaining until a bucket's `reset_time`.
+/// Computes seconds remaining until a bucket's `reset_time` using an explicit UTC instant.
+pub fn seconds_until_reset_at(bucket: &QuotaBucket, now: DateTime<Utc>) -> Option<u64> {
+    let reset_time = bucket.reset_time?;
+    let diff = reset_time.signed_duration_since(now).num_seconds();
+    if diff <= 0 {
+        Some(0)
+    } else {
+        Some(diff as u64)
+    }
+}
+
+/// Computes seconds remaining until a bucket's `reset_time` using an injected `Clock`.
 ///
 /// Returns:
 /// - `None` if the bucket has no `reset_time` (e.g., unused 100% bucket).
 /// - `Some(0)` if `reset_time` is already at or before `now` (never negative).
 /// - `Some(seconds)` otherwise.
 pub fn seconds_until_reset(bucket: &QuotaBucket, clock: &dyn Clock) -> Option<u64> {
-    let reset_time = bucket.reset_time?;
-    let diff = reset_time.signed_duration_since(clock.now_utc()).num_seconds();
-    if diff <= 0 {
-        Some(0)
-    } else {
-        Some(diff as u64)
-    }
+    seconds_until_reset_at(bucket, clock.now_utc())
 }

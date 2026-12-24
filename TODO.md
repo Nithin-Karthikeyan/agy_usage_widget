@@ -50,21 +50,21 @@
 
 **Goal:** Turn the adapter into a resilient local daemon (`agy-usage-d`) that serves a versioned JSON API on loopback.
 
-- [ ] Add `tokio` runtime and build `agy-usage-d` entry point (`src/main.rs`).
-- [ ] Implement adaptive polling scheduler (`src/scheduler.rs`): faster interval when tasks are active, slower when idle.
-- [ ] Add per-provider timeout and exponential backoff on consecutive failures.
-- [ ] Implement in-memory cache (`src/cache.rs`) with stale-while-revalidate semantics (`stale: bool`, `last_updated_utc`).
-- [ ] Implement local HTTP server (`src/ipc.rs`) bound strictly to `127.0.0.1`:
+- [x] Add `tokio` runtime and build `agy-usage-d` entry point (`src/main.rs`).
+- [x] Implement adaptive polling scheduler (`src/scheduler.rs`): faster interval when tasks are active, slower when idle.
+- [x] Add per-provider timeout and exponential backoff on consecutive failures.
+- [x] Implement in-memory cache (`src/cache.rs`) with stale-while-revalidate semantics (`stale: bool`, `last_updated_utc`).
+- [x] Implement local HTTP server (`src/ipc.rs`) bound strictly to `127.0.0.1`:
   - `GET /v1/health`
   - `GET /v1/status`
-- [ ] Implement graceful shutdown on `SIGINT` and `SIGTERM` (stop polling loop, drain/close server, exit cleanly).
+- [x] Implement graceful shutdown on `SIGINT` and `SIGTERM` (stop polling loop, drain/close server, exit cleanly).
 
-### Phase 2 Pass Test (Exit Criteria)
-`cargo test --test daemon_ipc` passes all four checks:
-1. `GET /v1/health` returns HTTP `200 OK`.
-2. `GET /v1/status` returns valid versioned JSON (`"schema_version": 1`) populated from a mock provider.
-3. A **hanging or failing mock provider** triggers timeout/backoff while `GET /v1/status` still responds immediately with previously cached data marked `stale: true`.
-4. Sending `SIGTERM` / `SIGINT` shuts the daemon down cleanly with exit code `0`.
+### Phase 2 Pass Test (Exit Criteria) — PASSED
+`cargo test --test daemon_ipc` passes all four checks (`3 passed; 0 failed`, plus `6/6` unit tests and clean `cargo clippy --all-targets`):
+1. [x] `GET /v1/health` returns HTTP `200 OK`.
+2. [x] `GET /v1/status` returns valid versioned JSON (`"schema_version": 1`) populated from a mock provider.
+3. [x] A **hanging or failing mock provider** triggers timeout/backoff while `GET /v1/status` still responds immediately with previously cached data marked `stale: true`.
+4. [x] Sending `SIGTERM` / `SIGINT` shuts the daemon down cleanly with exit code `0`.
 
 ---
 

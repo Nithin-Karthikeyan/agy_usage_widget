@@ -7,6 +7,7 @@
 use crate::domain::{Clock, ProviderCapabilities, ProviderError, QuotaSnapshot};
 
 pub mod antigravity;
+pub mod json_file;
 
 /// Contract every AI agent adapter must fulfill.
 ///

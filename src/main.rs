@@ -19,6 +19,7 @@ use agy_usage_d::domain::{Clock, SystemClock};
 use agy_usage_d::ipc::{AppState, serve};
 use agy_usage_d::providers::AgentProvider;
 use agy_usage_d::providers::antigravity::AntigravityProvider;
+use agy_usage_d::providers::json_file::JsonFileProvider;
 use agy_usage_d::scheduler::{SchedulerConfig, spawn_provider_loop_with_store};
 use agy_usage_d::store::{SharedStore, Store};
 
@@ -60,6 +61,30 @@ fn resolve_db_path() -> PathBuf {
     }
 
     PathBuf::from("history.db")
+}
+
+/// Resolves the optional second JSON-file provider path.
+fn resolve_extra_provider_path() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("AGY_EXTRA_PROVIDER_FILE") {
+        let p = PathBuf::from(explicit);
+        return p.exists().then_some(p);
+    }
+
+    if let Ok(xdg_config) = std::env::var("XDG_CONFIG_HOME") {
+        let p = PathBuf::from(xdg_config).join("agy-usage/extra_provider.json");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        let p = PathBuf::from(home).join(".config/agy-usage/extra_provider.json");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+
+    None
 }
 
 /// Waits for `Ctrl+C` (`SIGINT`) or `SIGTERM` (on Unix/Linux).
@@ -127,14 +152,31 @@ async fn main() {
         binary_path: resolve_agy_binary(),
     });
 
-    let scheduler_handle = spawn_provider_loop_with_store(
+    let mut scheduler_handles = vec![spawn_provider_loop_with_store(
         agy_provider,
         shared.clone(),
         Arc::clone(&clock),
         SchedulerConfig::default(),
-        store,
+        store.clone(),
         shutdown_rx.clone(),
-    );
+    )];
+
+    if let Some(extra_path) = resolve_extra_provider_path() {
+        eprintln!(
+            "agy-usage-d enabling extra JSON provider from {}",
+            extra_path.display()
+        );
+        let extra_provider: Arc<dyn AgentProvider> =
+            Arc::new(JsonFileProvider::new("extra", extra_path));
+        scheduler_handles.push(spawn_provider_loop_with_store(
+            extra_provider,
+            shared.clone(),
+            Arc::clone(&clock),
+            SchedulerConfig::default(),
+            store,
+            shutdown_rx.clone(),
+        ));
+    }
 
     let app_state = AppState { shared, clock };
     let server_handle = tokio::spawn(serve(listener, app_state, shutdown_rx));
@@ -146,5 +188,7 @@ async fn main() {
     let _ = shutdown_tx.send(true);
 
     let _ = server_handle.await;
-    let _ = scheduler_handle.await;
+    for handle in scheduler_handles {
+        let _ = handle.await;
+    }
 }

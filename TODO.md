@@ -13,7 +13,7 @@
 - [x] Run `/home/nithin/.local/bin/agy usage --json` (and inspect stderr/exit code behavior) to capture the real JSON schema.
 - [x] Save a sanitized copy (no personal emails/tokens) to `fixtures/agy_usage_sample.json`.
 - [x] Confirm GNOME Shell 42 GJS `Soup` version (Soup 2.4 vs 3.0) and user extensions directory (`~/.local/share/gnome-shell/extensions/`). — *Confirmed: Soup 2.4.*
-- [ ] Create `docs/learning/` when we write our first teaching note.
+- [x] Create `docs/learning/` when we write our first teaching note.
 
 ### Phase 0 Pass Test (Exit Criteria) — PASSED
 - [x] `rustc --version` (`1.100.1`) and `cargo --version` (`1.100.1`) succeed with exit code `0`.
@@ -109,11 +109,22 @@ Static verification passed (`glib-compile-schemas --strict`, `jq` metadata valid
 
 **Goal:** Prove the architecture scales cleanly on **both** the UI side (second view) and the backend side (second provider).
 
-- [ ] Add GSettings toggles: `show_panel_indicator` and `show_desktop_widget`.
-- [ ] Build the pinned desktop corner widget inside the GNOME extension, fed by the same `/v1/status` stream.
-- [ ] Add a second `AgentProvider` implementation (e.g., Claude Code / Codex / API-key provider) sharing the exact same trait & scheduler.
-- [ ] Run both providers concurrently with independent timeouts/backoff.
+- [x] Add GSettings toggles: `show-panel-indicator` and `show-desktop-widget`.
+- [x] Build the pinned desktop corner widget inside `gnome-extension/extension.js`, fed by the same `/v1/status` stream.
+- [x] Add a second `AgentProvider` implementation (`src/providers/json_file.rs` + `fixtures/extra_provider_sample.json`) sharing the exact same trait & scheduler.
+- [x] Run both providers concurrently with independent timeouts/backoff.
+- [x] Build release binary (`cargo build --release`), add `packaging/agy-usage-d.service` & `scripts/install.sh`, symlink extension to `~/.local/share/gnome-shell/extensions/agy-usage@nithin.local`, and copy systemd user unit to `~/.config/systemd/user/agy-usage-d.service`.
 
 ### Phase 5 Pass Test (Exit Criteria)
-1. Toggling `show_panel_indicator` and `show_desktop_widget` in preferences immediately shows/hides each UI surface with zero errors in `journalctl`.
-2. `cargo test` verifies two providers run concurrently in the scheduler with independent fault isolation (provider B failing does **not** degrade provider A's data in `/v1/status`).
+- [x] `cargo test` verifies two providers run concurrently in the scheduler with independent fault isolation (`two_providers_run_concurrently_with_independent_fault_isolation` — `12/12` unit, `4/4` integration, clean `cargo clippy --all-targets`).
+- [x] Live release smoke test verified `/v1/health`, `POST`/`DELETE /v1/tasks`, `/v1/status`, and clean `SIGTERM` exit code `0`.
+- [ ] Interactive desktop check (after login/reload if on Wayland): toggle `show-panel-indicator` and `show-desktop-widget` in `gnome-extensions prefs agy-usage@nithin.local` and verify zero errors in `journalctl`.
+
+---
+
+## Phase 6 — `/codebase-teacher` Learning Documentation
+
+- [x] `docs/learning/architecture.md` — overview, Mermaid diagram, tech stack rationale, directory map, reading order.
+- [x] `docs/learning/execution-flow.md` — end-to-end trace with Mermaid sequence diagram.
+- [x] `docs/learning/design-decisions.md` — trade-offs and known limitations.
+- [x] `docs/learning/developer-onboarding.md` — commands, debugging, adding a 3rd provider, and 5 interactive knowledge-check questions.

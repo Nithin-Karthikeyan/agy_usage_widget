@@ -1,0 +1,14 @@
+[Unit]
+Description=AI Usage Monitor Daemon (agy-usage-d)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/home/nithin/agy_usage_widget/target/release/agy-usage-d
+Environment=AGY_USAGE_BIND=127.0.0.1:47821
+Environment=AGY_BIN=/home/nithin/.local/bin/agy
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -353,6 +353,59 @@ class AgyIndicator extends PanelMenu.Button {
     }
 });
 
+class DesktopWidget {
+    constructor(enableBlur) {
+        this._actor = new St.BoxLayout({
+            vertical: true,
+            style_class: 'agy-desktop-widget agy-translucent-surface',
+            reactive: false,
+            can_focus: false,
+        });
+        this._monitorSignalId = 0;
+        this.setBlur(enableBlur);
+        this.update(null, true);
+
+        Main.layoutManager._backgroundGroup.add_child(this._actor);
+        this._reposition();
+        this._monitorSignalId = Main.layoutManager.connect(
+            'monitors-changed',
+            () => this._reposition()
+        );
+    }
+
+    _reposition() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        // Anchor cleanly in the lower-left corner, well clear of the bottom dock.
+        const marginLeft = 24;
+        const marginBottom = 72;
+        const [, natHeight] = this._actor.get_preferred_height(300);
+        const y = Math.max(40, monitor.y + monitor.height - natHeight - marginBottom);
+        this._actor.set_position(monitor.x + marginLeft, y);
+    }
+
+    setBlur(enabled) {
+        applyOptionalBlur(this._actor, enabled);
+    }
+
+    update(statusData, isOffline) {
+        populateUsageCard(this._actor, statusData, isOffline, null);
+        this._reposition();
+    }
+
+    destroy() {
+        if (this._monitorSignalId) {
+            Main.layoutManager.disconnect(this._monitorSignalId);
+            this._monitorSignalId = 0;
+        }
+        if (this._actor) {
+            this._actor.destroy();
+            this._actor = null;
+        }
+    }
+}
+
 class Extension {
     constructor() {
         this._settings = null;
@@ -360,6 +413,7 @@ class Extension {
         this._session = null;
         this._pollTimerId = 0;
         this._indicator = null;
+        this._widget = null;
         this._lastData = null;
         this._lastOffline = true;
     }
@@ -374,6 +428,7 @@ class Extension {
         // React immediately to preference changes without reloading GNOME Shell.
         const keys = [
             'show-panel-indicator',
+            'show-desktop-widget',
             'enable-blur',
             'poll-interval-seconds',
             'daemon-url',
@@ -397,6 +452,7 @@ class Extension {
 
     _syncSurfaces() {
         const showPanel = this._settings.get_boolean('show-panel-indicator');
+        const showWidget = this._settings.get_boolean('show-desktop-widget');
         const enableBlur = this._settings.get_boolean('enable-blur');
 
         if (showPanel && !this._indicator) {
@@ -408,6 +464,16 @@ class Extension {
             this._indicator = null;
         } else if (this._indicator) {
             this._indicator.setBlur(enableBlur);
+        }
+
+        if (showWidget && !this._widget) {
+            this._widget = new DesktopWidget(enableBlur);
+            this._widget.update(this._lastData, this._lastOffline);
+        } else if (!showWidget && this._widget) {
+            this._widget.destroy();
+            this._widget = null;
+        } else if (this._widget) {
+            this._widget.setBlur(enableBlur);
         }
     }
 
@@ -464,6 +530,8 @@ class Extension {
         this._lastOffline = isOffline;
         if (this._indicator)
             this._indicator.update(data, isOffline);
+        if (this._widget)
+            this._widget.update(data, isOffline);
     }
 
     disable() {
@@ -488,6 +556,11 @@ class Extension {
         if (this._indicator) {
             this._indicator.destroy();
             this._indicator = null;
+        }
+
+        if (this._widget) {
+            this._widget.destroy();
+            this._widget = null;
         }
 
         this._lastData = null;

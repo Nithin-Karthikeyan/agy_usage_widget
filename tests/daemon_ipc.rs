@@ -312,3 +312,82 @@ async fn daemon_binary_shuts_down_cleanly_on_sigterm() {
     let exit_status = child.wait().expect("wait for daemon exit");
     assert_eq!(exit_status.code(), Some(0));
 }
+
+#[tokio::test]
+async fn two_providers_run_concurrently_with_independent_fault_isolation() {
+    let fixture = include_str!("../fixtures/agy_usage_sample.json");
+    let fixed_now = "2026-12-23T10:11:50Z".parse::<DateTime<Utc>>().unwrap();
+    let clock: Arc<dyn Clock + Send + Sync> = Arc::new(FixedClock(fixed_now));
+    let shared = SharedState::new(fixed_now);
+
+    let healthy: Arc<dyn AgentProvider> = Arc::new(FlakyMockProvider {
+        should_fail: Arc::new(AtomicBool::new(false)),
+        fixture,
+    });
+    let failing: Arc<dyn AgentProvider> = Arc::new(HangingMockProvider);
+
+    let cfg = SchedulerConfig {
+        active_poll_interval: Duration::from_millis(40),
+        idle_poll_interval: Duration::from_millis(40),
+        provider_timeout: Duration::from_millis(120),
+        base_backoff: Duration::from_millis(400),
+        max_backoff: Duration::from_millis(400),
+    };
+
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let h1 = spawn_provider_loop(
+        healthy,
+        shared.clone(),
+        Arc::clone(&clock),
+        cfg.clone(),
+        shutdown_rx.clone(),
+    );
+    let h2 = spawn_provider_loop(
+        failing,
+        shared.clone(),
+        Arc::clone(&clock),
+        cfg,
+        shutdown_rx.clone(),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let srv_handle = tokio::spawn(serve(
+        listener,
+        AppState {
+            shared: shared.clone(),
+            clock: Arc::clone(&clock),
+        },
+        shutdown_rx,
+    ));
+
+    tokio::time::sleep(Duration::from_millis(220)).await;
+
+    let (_, body) = http_get(addr, "/v1/status").await;
+    let parsed: StatusResponse = serde_json::from_str(&body).unwrap();
+    assert_eq!(parsed.providers.len(), 2);
+
+    let agy = parsed
+        .providers
+        .iter()
+        .find(|p| p.provider == "antigravity")
+        .unwrap();
+    let hang = parsed
+        .providers
+        .iter()
+        .find(|p| p.provider == "hanging")
+        .unwrap();
+
+    // Provider A stays completely fresh and healthy even while Provider B times out.
+    assert!(!agy.stale);
+    assert_eq!(agy.consecutive_failures, 0);
+    assert!(agy.snapshot.is_some());
+
+    assert!(hang.stale);
+    assert!(hang.consecutive_failures >= 1);
+
+    let _ = shutdown_tx.send(true);
+    let _ = srv_handle.await;
+    let _ = h1.await;
+    let _ = h2.await;
+}

@@ -1,0 +1,24 @@
+{
+  "provider": "extra",
+  "capabilities": {
+    "has_5h_window": true,
+    "has_weekly_window": true,
+    "has_live_tasks": false
+  },
+  "groups": [
+    {
+      "name": "External Agent Pool",
+      "description": "Drop your own script's JSON output at ~/.config/agy-usage/extra_provider.json",
+      "buckets": [
+        {
+          "id": "extra-5h",
+          "name": "Five Hour Limit Remaining",
+          "window": "5h",
+          "remaining_fraction": 0.82,
+          "reset_time": "2026-12-23T15:00:00Z",
+          "description": "Sample second agent quota"
+        }
+      ]
+    }
+  ]
+}

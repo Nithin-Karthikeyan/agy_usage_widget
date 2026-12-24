@@ -122,7 +122,7 @@ impl AgentProvider for AntigravityProvider {
         ProviderCapabilities {
             has_5h_window: true,
             has_weekly_window: true,
-            has_live_tasks: false, // wired up in Phase 4
+            has_live_tasks: true,
         }
     }
 

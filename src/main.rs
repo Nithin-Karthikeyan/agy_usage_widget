@@ -10,6 +10,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -22,6 +23,7 @@ use agy_usage_d::providers::antigravity::AntigravityProvider;
 use agy_usage_d::providers::json_file::JsonFileProvider;
 use agy_usage_d::scheduler::{SchedulerConfig, spawn_provider_loop_with_store};
 use agy_usage_d::store::{SharedStore, Store};
+use agy_usage_d::tasks_watcher::{discover_brain_tasks, resolve_brain_dir};
 
 /// Default loopback address. Overridable via `AGY_USAGE_BIND`.
 const DEFAULT_BIND_ADDR: &str = "127.0.0.1:47821";
@@ -176,6 +178,38 @@ async fn main() {
             store,
             shutdown_rx.clone(),
         ));
+    }
+
+    if let Some(brain_dir) = resolve_brain_dir() {
+        eprintln!(
+            "agy-usage-d watching live tasks in {}",
+            brain_dir.display()
+        );
+        let shared_tasks = shared.clone();
+        let clock_tasks = Arc::clone(&clock);
+        let mut shutdown_tasks = shutdown_rx.clone();
+        scheduler_handles.push(tokio::spawn(async move {
+            loop {
+                if *shutdown_tasks.borrow() {
+                    break;
+                }
+                let dir = brain_dir.clone();
+                let now = clock_tasks.now_utc();
+                if let Ok(tasks) =
+                    tokio::task::spawn_blocking(move || discover_brain_tasks(&dir, now, 180)).await
+                {
+                    shared_tasks.set_discovered_tasks(tasks).await;
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                    changed = shutdown_tasks.changed() => {
+                        if changed.is_err() || *shutdown_tasks.borrow() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }));
     }
 
     let app_state = AppState { shared, clock };

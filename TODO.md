@@ -94,7 +94,8 @@ Static verification passed (`glib-compile-schemas --strict`, `jq` metadata valid
 - [x] Add `rusqlite` (`bundled`) and implement snapshot persistence (`src/store.rs`) with a versioned `schema_migrations` table.
 - [x] Implement burn-rate math (`src/analytics.rs`: `pct_per_hour`) and projected time-to-exhaustion vs. time-to-reset.
 - [x] Add retention pruning (`prune_older_than`, 30-day default in scheduler) to avoid unbounded SQLite growth.
-- [x] Wire live task ingestion (`POST /v1/tasks` & `DELETE /v1/tasks/{id}`) + sample `docs/hooks-example.json` and expose `active_tasks` in `/v1/status`.
+- [x] Wire live task ingestion (`POST /v1/tasks` & `DELETE /v1/tasks/{id}`) + sample `docs/hooks-example.json` + automatic read-only `transcript.jsonl` task discovery (`src/tasks_watcher.rs`) and expose merged `active_tasks` in `/v1/status`.
+- [x] Fix GNOME 42 UI issues: dynamic edge-to-edge progress bar fill (`notify::allocation`), explicit light foreground text + panel theme-luminance sync on `DesktopWidget`, direct `menu.box` layout (no `:insensitive` dimming on dropdown), and `1.2M tok` formatting.
 - [x] Display burn-rate hint and active tasks (model + tokens) inside the GNOME dropdown.
 
 ### Phase 4 Pass Test (Exit Criteria) — PASSED

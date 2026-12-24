@@ -13,3 +13,4 @@ pub mod ipc;
 pub mod providers;
 pub mod scheduler;
 pub mod store;
+pub mod tasks_watcher;

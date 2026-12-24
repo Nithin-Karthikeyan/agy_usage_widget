@@ -83,7 +83,10 @@ struct DaemonState {
     providers: HashMap<String, ProviderState>,
     /// Insertion/display order so JSON responses are deterministic.
     provider_order: Vec<String>,
-    tasks: HashMap<String, ActiveTask>,
+    /// Tasks pushed explicitly via `POST /v1/tasks`.
+    manual_tasks: HashMap<String, ActiveTask>,
+    /// Live sessions auto-discovered from local Antigravity transcripts.
+    discovered_tasks: Vec<ActiveTask>,
 }
 
 /// Thread-safe handle to the daemon's live state.
@@ -99,7 +102,8 @@ impl SharedState {
                 started_at,
                 providers: HashMap::new(),
                 provider_order: Vec::new(),
-                tasks: HashMap::new(),
+                manual_tasks: HashMap::new(),
+                discovered_tasks: Vec::new(),
             })),
         }
     }
@@ -156,33 +160,40 @@ impl SharedState {
         }
     }
 
-    /// Returns `true` if any tracked task is currently running.
+    /// Returns `true` if any tracked task (manual or auto-discovered) is running.
     /// Used by the scheduler to switch into faster active polling.
     pub async fn has_running_tasks(&self) -> bool {
         let guard = self.inner.read().await;
         guard
-            .tasks
+            .manual_tasks
             .values()
+            .chain(guard.discovered_tasks.iter())
             .any(|task| task.status == TaskStatus::Running)
     }
 
-    /// Inserts or updates a task reported via hook/adapter.
+    /// Inserts or updates a task reported via hook/adapter (`POST /v1/tasks`).
     pub async fn upsert_task(&self, task: ActiveTask) {
         let mut guard = self.inner.write().await;
-        guard.tasks.insert(task.id.clone(), task);
+        guard.manual_tasks.insert(task.id.clone(), task);
     }
 
-    /// Removes a task by ID; returns `true` if it existed.
+    /// Replaces the auto-discovered live tasks list without touching manual tasks.
+    pub async fn set_discovered_tasks(&self, tasks: Vec<ActiveTask>) {
+        let mut guard = self.inner.write().await;
+        guard.discovered_tasks = tasks;
+    }
+
+    /// Removes a manually registered task by ID; returns `true` if it existed.
     pub async fn remove_task(&self, task_id: &str) -> bool {
         let mut guard = self.inner.write().await;
-        guard.tasks.remove(task_id).is_some()
+        guard.manual_tasks.remove(task_id).is_some()
     }
 
-    /// Drops completed/cancelled tasks older than `max_age_secs` so memory
+    /// Drops completed/cancelled manual tasks older than `max_age_secs` so memory
     /// stays bounded over long daemon uptimes.
     pub async fn prune_inactive_tasks(&self, now: DateTime<Utc>, max_age_secs: i64) {
         let mut guard = self.inner.write().await;
-        guard.tasks.retain(|_, task| {
+        guard.manual_tasks.retain(|_, task| {
             if task.status == TaskStatus::Running {
                 return true;
             }
@@ -224,7 +235,12 @@ impl SharedState {
             .and_then(|p| build_primary_summary(p, now))
             .or_else(|| providers.iter().find_map(|p| build_primary_summary(p, now)));
 
-        let mut active_tasks: Vec<ActiveTask> = guard.tasks.values().cloned().collect();
+        let mut active_tasks: Vec<ActiveTask> = guard
+            .manual_tasks
+            .values()
+            .cloned()
+            .chain(guard.discovered_tasks.iter().cloned())
+            .collect();
         // Show running tasks first, then most recently updated.
         active_tasks.sort_by(|a, b| {
             let a_running = a.status == TaskStatus::Running;

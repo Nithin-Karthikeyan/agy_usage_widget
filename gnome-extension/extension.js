@@ -55,6 +55,8 @@ function formatCompactCountdown(seconds) {
 function formatTokens(count) {
     if (!count || count <= 0)
         return '0 tok';
+    if (count >= 1000000)
+        return `${(count / 1000000).toFixed(1)}M tok`;
     if (count >= 1000)
         return `${(count / 1000).toFixed(1)}k tok`;
     return `${count} tok`;
@@ -110,12 +112,26 @@ function buildProgressBar(fraction, percent) {
     else if (percent <= 45)
         fillClass += ' agy-bar-fill-warn';
 
-    const widthPx = Math.round(256 * clamped);
     const fill = new St.Widget({
         style_class: fillClass,
-        width: Math.max(clamped > 0 ? 4 : 0, widthPx),
+        width: 0,
     });
     track.add_child(fill);
+
+    // Measure the actual allocated track width instead of hardcoding pixels so
+    // 100% fills edge-to-edge cleanly in both the dropdown and desktop widget.
+    const syncFillWidth = () => {
+        const box = track.get_allocation_box();
+        const trackWidth = Math.max(0, Math.round(box.x2 - box.x1));
+        if (trackWidth <= 0)
+            return;
+        const targetWidth = clamped >= 0.999
+            ? trackWidth
+            : Math.max(clamped > 0 ? 4 : 0, Math.round(trackWidth * clamped));
+        fill.set_width(targetWidth);
+    };
+    track.connect('notify::allocation', syncFillWidth);
+
     return track;
 }
 
@@ -204,7 +220,7 @@ function populateUsageCard(container, statusData, isOffline, onRefresh) {
         for (const group of snapshot.groups) {
             container.add_child(new St.Label({
                 text: group.name,
-                style_class: 'agy-muted',
+                style_class: 'agy-group-name',
             }));
 
             for (const bucket of group.buckets || []) {
@@ -309,19 +325,14 @@ class AgyIndicator extends PanelMenu.Button {
         this._box.add_child(this._label);
         this.add_child(this._box);
 
-        // Translucent content box inside native GNOME popup menu so GNOME Tweaks
-        // themes still style arrows, borders, and fonts automatically.
-        const item = new PopupMenu.PopupBaseMenuItem({
-            reactive: false,
-            can_focus: false,
-        });
+        // Add the card directly to `this.menu.box` (NOT inside a non-reactive
+        // PopupBaseMenuItem, which triggers GNOME's `:insensitive` text dimming).
         this._card = new St.BoxLayout({
             vertical: true,
             style_class: 'agy-dropdown-container',
             x_expand: true,
         });
-        item.add_child(this._card);
-        this.menu.addMenuItem(item);
+        this.menu.box.add_child(this._card);
 
         this._onRefresh = onRefresh;
         this.setBlur(enableBlur);
@@ -362,6 +373,7 @@ class DesktopWidget {
             can_focus: false,
         });
         this._monitorSignalId = 0;
+        this._syncThemeColor();
         this.setBlur(enableBlur);
         this.update(null, true);
 
@@ -373,6 +385,22 @@ class DesktopWidget {
         );
     }
 
+    _syncThemeColor() {
+        try {
+            const fg = Main.panel.get_theme_node().get_foreground_color();
+            const luminance = (0.2126 * fg.red + 0.7152 * fg.green + 0.0722 * fg.blue) / 255.0;
+            if (luminance >= 0.45) {
+                this._actor.set_style(
+                    `color: rgba(${fg.red}, ${fg.green}, ${fg.blue}, 0.95);`
+                );
+            } else {
+                this._actor.set_style('color: rgba(242, 242, 242, 0.95);');
+            }
+        } catch (_err) {
+            this._actor.set_style('color: rgba(242, 242, 242, 0.95);');
+        }
+    }
+
     _reposition() {
         const monitor = Main.layoutManager.primaryMonitor;
         if (!monitor)
@@ -380,7 +408,7 @@ class DesktopWidget {
         // Anchor cleanly in the lower-left corner, well clear of the bottom dock.
         const marginLeft = 24;
         const marginBottom = 72;
-        const [, natHeight] = this._actor.get_preferred_height(300);
+        const [, natHeight] = this._actor.get_preferred_height(310);
         const y = Math.max(40, monitor.y + monitor.height - natHeight - marginBottom);
         this._actor.set_position(monitor.x + marginLeft, y);
     }
@@ -390,6 +418,7 @@ class DesktopWidget {
     }
 
     update(statusData, isOffline) {
+        this._syncThemeColor();
         populateUsageCard(this._actor, statusData, isOffline, null);
         this._reposition();
     }

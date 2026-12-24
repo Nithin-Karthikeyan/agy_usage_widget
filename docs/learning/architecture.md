@@ -84,6 +84,7 @@ agy_usage_widget/
 │   ├── scheduler.rs            # Per-provider async loop, adaptive poll, timeout, backoff
 │   ├── store.rs                # Bundled SQLite store, migrations, retention pruning
 │   ├── analytics.rs            # Pure burn-rate & exhaustion prediction math
+│   ├── tasks_watcher.rs        # Auto-discovers live Antigravity tasks from transcript.jsonl
 │   └── ipc.rs                  # Axum HTTP server (/v1/health, /v1/status, /v1/tasks)
 ├── tests/
 │   └── daemon_ipc.rs           # Integration tests (stale cache, timeout, SIGTERM, isolation)

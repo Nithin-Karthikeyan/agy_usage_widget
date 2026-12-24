@@ -2,15 +2,19 @@
  * AI Usage Monitor — GNOME Shell 42 stylesheet.
  *
  * WHY minimal, theme-neutral styling?
- * We intentionally do NOT hardcode Gruvbox or Nord background/text colors.
- * Native GNOME Shell popup classes (`popup-menu-content`, `popup-menu-item`)
- * automatically inherit whatever theme you choose in GNOME Tweaks.
- * Our custom classes only add spacing, slim progress bars, subtle borders,
- * and tabular numerals so percentages never jitter sideways.
+ * Native GNOME Shell popup classes (`popup-menu-content`) automatically
+ * inherit whatever theme you choose in GNOME Tweaks. Our custom classes
+ * handle spacing, crisp 6px progress bars, subtle borders, and tabular
+ * numerals so percentages never jitter sideways.
+ *
+ * NOTE on `.agy-desktop-widget`:
+ * Because it is attached to `Main.layoutManager._backgroundGroup` (outside
+ * PopupMenu), it needs an explicit light foreground fallback color; JS also
+ * syncs its foreground with `Main.panel`'s theme color when luminance is light.
  */
 
 .agy-panel-box {
-    spacing: 4px;
+    spacing: 5px;
 }
 
 .agy-panel-label {
@@ -23,38 +27,47 @@
 }
 
 .agy-dropdown-container {
-    min-width: 290px;
-    padding: 10px 14px;
+    min-width: 300px;
+    padding: 12px 16px;
     spacing: 8px;
 }
 
 .agy-header-row {
     spacing: 8px;
+    padding-bottom: 2px;
 }
 
 .agy-title {
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 700;
 }
 
 .agy-muted {
     font-size: 11px;
-    opacity: 0.72;
+    opacity: 0.78;
 }
 
 .agy-group-title {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
+    padding-top: 6px;
+}
+
+.agy-group-name {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.85;
     padding-top: 4px;
 }
 
 .agy-bucket-block {
-    spacing: 3px;
-    padding: 2px 0;
+    spacing: 4px;
+    padding: 3px 0;
 }
 
 .agy-bucket-label {
     font-size: 12px;
+    font-weight: 500;
 }
 
 .agy-bucket-pct {
@@ -64,29 +77,29 @@
 }
 
 .agy-bar-track {
-    height: 5px;
+    height: 6px;
     border-radius: 3px;
     background-color: rgba(255, 255, 255, 0.16);
 }
 
 .agy-bar-fill {
-    height: 5px;
+    height: 6px;
     border-radius: 3px;
-    background-color: rgba(142, 192, 124, 0.92);
+    background-color: rgba(142, 192, 124, 0.95);
 }
 
 .agy-bar-fill-warn {
-    background-color: rgba(250, 189, 47, 0.94);
+    background-color: rgba(250, 189, 47, 0.96);
 }
 
 .agy-bar-fill-crit {
-    background-color: rgba(251, 73, 52, 0.94);
+    background-color: rgba(251, 73, 52, 0.96);
 }
 
 .agy-divider {
     height: 1px;
-    background-color: rgba(255, 255, 255, 0.14);
-    margin: 4px 0;
+    background-color: rgba(255, 255, 255, 0.15);
+    margin: 5px 0 2px 0;
 }
 
 .agy-task-row {
@@ -95,7 +108,7 @@
 
 .agy-task-dot {
     font-size: 9px;
-    color: rgba(184, 187, 38, 0.95);
+    color: rgba(184, 187, 38, 0.98);
 }
 
 .agy-task-title {
@@ -106,20 +119,22 @@
 .agy-badge {
     font-size: 10px;
     font-weight: 700;
-    padding: 1px 6px;
+    padding: 2px 7px;
     border-radius: 8px;
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Optional translucent glass styling for popup container and Phase 5 widget */
+/* Explicit light fallback text for background-group desktop widget */
 .agy-translucent-surface {
-    background-color: rgba(30, 30, 30, 0.78);
+    background-color: rgba(24, 24, 24, 0.86);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 14px;
+    color: rgba(242, 242, 242, 0.95);
 }
 
 .agy-desktop-widget {
-    width: 300px;
-    padding: 12px 14px;
+    width: 310px;
+    padding: 14px 16px;
     spacing: 8px;
+    color: rgba(242, 242, 242, 0.95);
 }

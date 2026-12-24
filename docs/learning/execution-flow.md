@@ -58,10 +58,11 @@ sequenceDiagram
 - `SharedState::status_response(now)` takes a shared read lock (`RwLock::read`), builds `StatusResponse { schema_version: 1, primary, providers, active_tasks }`, and sorts running tasks first.
 - `primary` always selects `antigravity` → `gemini-5h` (`QuotaSnapshot::primary_bucket`), matching your preference.
 
-### 5. Live Task Hook Ingestion (`src/ipc.rs`)
-- An external hook calls `POST /v1/tasks` with `{ id, title, model, tokens_used, status }`.
-- `upsert_task_handler` stores it in `DaemonState::tasks`, so the very next `GET /v1/status` returns it and the scheduler flips into faster `active_poll_interval` (`10s`).
-- `DELETE /v1/tasks/{id}` removes it (`204 No Content` if found, `404 Not Found` otherwise).
+### 5. Live Task Discovery & Hook Ingestion (`src/tasks_watcher.rs` + `src/ipc.rs`)
+- Every `5s`, `tasks_watcher::discover_brain_tasks` scans `~/.gemini/antigravity/brain/<id>/.system_generated/logs/transcript.jsonl` read-only (no CSRF token needed), extracts title/model/tokens/recency, and updates `SharedState::set_discovered_tasks`.
+- External hooks can also call `POST /v1/tasks` with `{ id, title, model, tokens_used, status }`. Those live in `manual_tasks` so auto-discovery never overwrites them.
+- `SharedState::status_response` merges both `manual_tasks` and `discovered_tasks` (running tasks first).
+- `DELETE /v1/tasks/{id}` removes a manually registered task (`204 No Content` if found, `404 Not Found` otherwise).
 
 ### 6. Rendering in GNOME Shell 42 (`gnome-extension/extension.js`)
 - Every `poll-interval-seconds` (default `5s`), `Extension._fetchStatus()` queues an **async** `Soup 2.4` GET request to `/v1/status`.

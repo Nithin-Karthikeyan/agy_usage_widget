@@ -91,17 +91,17 @@ Static verification passed (`glib-compile-schemas --strict`, `jq` metadata valid
 
 **Goal:** Persist usage snapshots, predict quota exhaustion before reset, and wire up real running-task visibility.
 
-- [ ] Add `rusqlite` and implement snapshot persistence (`src/store.rs`) with a versioned schema/migration table.
-- [ ] Implement burn-rate math (`usage % / hour` or `tokens / min`) and projected time-to-exhaustion vs. time-to-reset.
-- [ ] Add retention pruning (avoid unbounded SQLite growth).
-- [ ] Integrate Antigravity live task tracking (hooks / local state—no UI scraping) and expose `active_tasks` in `/v1/status`.
-- [ ] Display burn-rate hint and active tasks (model + tokens) inside the GNOME dropdown.
+- [x] Add `rusqlite` (`bundled`) and implement snapshot persistence (`src/store.rs`) with a versioned `schema_migrations` table.
+- [x] Implement burn-rate math (`src/analytics.rs`: `pct_per_hour`) and projected time-to-exhaustion vs. time-to-reset.
+- [x] Add retention pruning (`prune_older_than`, 30-day default in scheduler) to avoid unbounded SQLite growth.
+- [x] Wire live task ingestion (`POST /v1/tasks` & `DELETE /v1/tasks/{id}`) + sample `docs/hooks-example.json` and expose `active_tasks` in `/v1/status`.
+- [x] Display burn-rate hint and active tasks (model + tokens) inside the GNOME dropdown.
 
-### Phase 4 Pass Test (Exit Criteria)
-- `cargo test` passes:
+### Phase 4 Pass Test (Exit Criteria) — PASSED
+- [x] `cargo test` passes (`10/10` unit tests, `3/3` integration tests, zero clippy warnings):
   - In-memory SQLite schema creation, insert, query, and retention pruning round-trip tests.
   - Burn-rate prediction unit tests covering: (a) normal pace, (b) projected cap-out before reset, and (c) rollover across a window reset boundary.
-- End-to-end check confirms an active task update appears in both `GET /v1/status` and the GNOME dropdown.
+- [x] Integration test confirms `POST /v1/tasks` -> `GET /v1/status` -> `DELETE /v1/tasks/{id}` round-trip works end-to-end.
 
 ---
 

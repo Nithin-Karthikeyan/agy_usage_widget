@@ -154,6 +154,31 @@ async fn health_and_status_serve_versioned_json_and_handle_stale_cache() {
     assert!(stale_parsed.providers[0].consecutive_failures >= 1);
     assert!(stale_parsed.providers[0].last_error.is_some());
 
+    // Verify POST /v1/tasks -> GET /v1/status -> DELETE /v1/tasks/{id}.
+    let post_body = r#"{"id":"t1","title":"Refactor auth","model":"Gemini Neon","tokens_used":42100,"status":"running"}"#;
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let req = format!(
+        "POST /v1/tasks HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{post_body}",
+        post_body.len()
+    );
+    stream.write_all(req.as_bytes()).await.unwrap();
+    let mut post_resp = String::new();
+    stream.read_to_string(&mut post_resp).await.unwrap();
+    assert!(post_resp.starts_with("HTTP/1.1 200"));
+
+    let (_, tasks_body) = http_get(addr, "/v1/status").await;
+    let tasks_parsed: StatusResponse = serde_json::from_str(&tasks_body).unwrap();
+    assert_eq!(tasks_parsed.active_tasks.len(), 1);
+    assert_eq!(tasks_parsed.active_tasks[0].title, "Refactor auth");
+    assert_eq!(tasks_parsed.active_tasks[0].tokens_used, 42100);
+
+    let mut del_stream = TcpStream::connect(addr).await.unwrap();
+    let del_req = format!("DELETE /v1/tasks/t1 HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    del_stream.write_all(del_req.as_bytes()).await.unwrap();
+    let mut del_resp = String::new();
+    del_stream.read_to_string(&mut del_resp).await.unwrap();
+    assert!(del_resp.starts_with("HTTP/1.1 204"));
+
     let _ = shutdown_tx.send(true);
     let _ = srv_handle.await;
     let _ = sched_handle.await;

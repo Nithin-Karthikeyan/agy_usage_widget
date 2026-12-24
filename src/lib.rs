@@ -6,8 +6,10 @@
 //! (`main.rs`). Putting our modules here keeps `main.rs` thin and makes
 //! every layer easy to test independently.
 
+pub mod analytics;
 pub mod cache;
 pub mod domain;
 pub mod ipc;
 pub mod providers;
 pub mod scheduler;
+pub mod store;

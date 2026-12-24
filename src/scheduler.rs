@@ -7,12 +7,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::Duration as ChronoDuration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::cache::SharedState;
-use crate::domain::{Clock, ProviderError};
+use crate::analytics::compute_burn_rate;
+use crate::cache::{BucketBurnRate, SharedState};
+use crate::domain::{Clock, ProviderError, QuotaSnapshot};
 use crate::providers::AgentProvider;
+use crate::store::SharedStore;
 
 /// Timing policy for background polling.
 #[derive(Debug, Clone)]
@@ -67,6 +70,42 @@ pub fn compute_next_delay(
         .min(config.max_backoff)
 }
 
+/// Records a snapshot in SQLite, computes burn rates, and prunes old rows.
+fn persist_and_analyze(store: &SharedStore, snapshot: &QuotaSnapshot) -> Vec<BucketBurnRate> {
+    let Ok(guard) = store.lock() else {
+        return Vec::new();
+    };
+
+    if let Err(err) = guard.record_snapshot(snapshot) {
+        eprintln!("warning: failed to persist snapshot: {err}");
+        return Vec::new();
+    }
+
+    let since = snapshot.fetched_at - ChronoDuration::hours(6);
+    let mut burn_rates = Vec::new();
+    for group in &snapshot.groups {
+        for bucket in &group.buckets {
+            if let Ok(points) =
+                guard.recent_bucket_points(&snapshot.provider, &bucket.id, since)
+                && let Some(br) = compute_burn_rate(
+                    &bucket.id,
+                    &points,
+                    bucket.reset_time,
+                    snapshot.fetched_at,
+                )
+            {
+                burn_rates.push(br);
+            }
+        }
+    }
+
+    // Keep 30 days of history so the SQLite file stays small.
+    let cutoff = snapshot.fetched_at - ChronoDuration::days(30);
+    let _ = guard.prune_older_than(cutoff);
+
+    burn_rates
+}
+
 /// Spawns an independent background loop for a single `AgentProvider`.
 ///
 /// `shutdown_rx` is a watch channel: when `main()` sends `true`, every
@@ -76,6 +115,19 @@ pub fn spawn_provider_loop(
     state: SharedState,
     clock: Arc<dyn Clock + Send + Sync>,
     config: SchedulerConfig,
+    shutdown_rx: watch::Receiver<bool>,
+) -> JoinHandle<()> {
+    spawn_provider_loop_with_store(provider, state, clock, config, None, shutdown_rx)
+}
+
+/// Same as `spawn_provider_loop`, optionally persisting history into SQLite
+/// and computing burn-rate predictions after every successful poll.
+pub fn spawn_provider_loop_with_store(
+    provider: Arc<dyn AgentProvider>,
+    state: SharedState,
+    clock: Arc<dyn Clock + Send + Sync>,
+    config: SchedulerConfig,
+    store: Option<SharedStore>,
     mut shutdown_rx: watch::Receiver<bool>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
@@ -93,15 +145,22 @@ pub fn spawn_provider_loop(
             // blocking thread pool so we never stall async HTTP requests.
             let provider_clone = Arc::clone(&provider);
             let clock_clone = Arc::clone(&clock);
-            let blocking_handle =
-                tokio::task::spawn_blocking(move || provider_clone.fetch_quota(clock_clone.as_ref()));
+            let store_clone = store.clone();
+            let blocking_handle = tokio::task::spawn_blocking(move || {
+                let snapshot = provider_clone.fetch_quota(clock_clone.as_ref())?;
+                let burn_rates = match store_clone.as_ref() {
+                    Some(s) => persist_and_analyze(s, &snapshot),
+                    None => Vec::new(),
+                };
+                Ok::<_, ProviderError>((snapshot, burn_rates))
+            });
 
             let result = tokio::time::timeout(config.provider_timeout, blocking_handle).await;
 
             match result {
-                Ok(Ok(Ok(snapshot))) => {
+                Ok(Ok(Ok((snapshot, burn_rates)))) => {
                     consecutive_failures = 0;
-                    state.record_success(snapshot, Vec::new()).await;
+                    state.record_success(snapshot, burn_rates).await;
                 }
                 Ok(Ok(Err(err))) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);

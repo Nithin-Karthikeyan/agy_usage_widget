@@ -1,14 +1,15 @@
 //! Entry point for `agy-usage-d` (the Antigravity usage background daemon).
 //!
 //! Wires together:
-//! 1. Shared state cache (`cache::SharedState`)
-//! 2. Provider scheduler loop (`scheduler::spawn_provider_loop`)
-//! 3. Localhost HTTP server (`ipc::serve`)
-//! 4. Graceful shutdown on `SIGINT` (Ctrl+C) and `SIGTERM` (systemd stop)
+//! 1. SQLite snapshot store (`store::Store`)
+//! 2. Shared state cache (`cache::SharedState`)
+//! 3. Provider scheduler loop (`scheduler::spawn_provider_loop_with_store`)
+//! 4. Localhost HTTP server (`ipc::serve`)
+//! 5. Graceful shutdown on `SIGINT` (Ctrl+C) and `SIGTERM` (systemd stop)
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -18,7 +19,8 @@ use agy_usage_d::domain::{Clock, SystemClock};
 use agy_usage_d::ipc::{AppState, serve};
 use agy_usage_d::providers::AgentProvider;
 use agy_usage_d::providers::antigravity::AntigravityProvider;
-use agy_usage_d::scheduler::{SchedulerConfig, spawn_provider_loop};
+use agy_usage_d::scheduler::{SchedulerConfig, spawn_provider_loop_with_store};
+use agy_usage_d::store::{SharedStore, Store};
 
 /// Default loopback address. Overridable via `AGY_USAGE_BIND`.
 const DEFAULT_BIND_ADDR: &str = "127.0.0.1:47821";
@@ -41,6 +43,23 @@ fn resolve_agy_binary() -> String {
     }
 
     "agy".to_string()
+}
+
+/// Resolves the SQLite database path following the Linux XDG Base Directory spec.
+fn resolve_db_path() -> PathBuf {
+    if let Ok(explicit) = std::env::var("AGY_USAGE_DB") {
+        return PathBuf::from(explicit);
+    }
+
+    if let Ok(xdg_data) = std::env::var("XDG_DATA_HOME") {
+        return PathBuf::from(xdg_data).join("agy-usage/history.db");
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".local/share/agy-usage/history.db");
+    }
+
+    PathBuf::from("history.db")
 }
 
 /// Waits for `Ctrl+C` (`SIGINT`) or `SIGTERM` (on Unix/Linux).
@@ -81,6 +100,21 @@ async fn main() {
         );
     }
 
+    let db_path = resolve_db_path();
+    let store: Option<SharedStore> = match Store::open(&db_path) {
+        Ok(s) => {
+            eprintln!("agy-usage-d using SQLite history at {}", db_path.display());
+            Some(Arc::new(Mutex::new(s)))
+        }
+        Err(err) => {
+            eprintln!(
+                "warning: could not open SQLite DB at {} ({err}); continuing in-memory only",
+                db_path.display()
+            );
+            None
+        }
+    };
+
     let listener = TcpListener::bind(addr)
         .await
         .unwrap_or_else(|e| panic!("failed to bind {addr}: {e}"));
@@ -93,19 +127,16 @@ async fn main() {
         binary_path: resolve_agy_binary(),
     });
 
-    let scheduler_handle = spawn_provider_loop(
+    let scheduler_handle = spawn_provider_loop_with_store(
         agy_provider,
         shared.clone(),
         Arc::clone(&clock),
         SchedulerConfig::default(),
+        store,
         shutdown_rx.clone(),
     );
 
-    let app_state = AppState {
-        shared,
-        clock,
-    };
-
+    let app_state = AppState { shared, clock };
     let server_handle = tokio::spawn(serve(listener, app_state, shutdown_rx));
 
     eprintln!("agy-usage-d listening on http://{addr}");

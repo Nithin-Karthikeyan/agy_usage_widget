@@ -1,0 +1,7 @@
+{
+  "description": "Example Antigravity hook snippets for pushing live task updates to agy-usage-d (no UI scraping or CSRF tokens needed).",
+  "hooks": {
+    "on_task_start": "curl -fsS -X POST http://127.0.0.1:47821/v1/tasks -H 'Content-Type: application/json' -d '{\"id\":\"task-1\",\"provider\":\"antigravity\",\"title\":\"Auth refactor\",\"model\":\"Gemini Neon\",\"tokens_used\":0,\"status\":\"running\"}'",
+    "on_task_stop": "curl -fsS -X DELETE http://127.0.0.1:47821/v1/tasks/task-1"
+  }
+}

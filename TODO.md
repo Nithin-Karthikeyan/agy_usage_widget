@@ -72,17 +72,18 @@
 
 **Goal:** Build the first visible UI vertical slice using **legacy GJS (`imports.*`)** for GNOME Shell 42.9—no app-drawer window.
 
-- [ ] Create `gnome-extension/` with `metadata.json` (`"shell-version": ["42"]`), `extension.js`, `stylesheet.css`, `prefs.js`, and GSettings schema.
-- [ ] Build the compact top bar indicator (`✦ 72% · 2h`) using native panel button styling.
-- [ ] Build the translucent dropdown popover showing 5h & weekly progress bars, reset countdowns, and a placeholder/live tasks section.
-- [ ] Add optional native blur toggle using `Shell.BlurEffect` (`Shell.BlurMode.BACKGROUND`) with fallback to plain alpha translucency.
-- [ ] Fetch `GET /v1/status` asynchronously (never block the GNOME Shell main thread) and render a clean offline state when `agy-usage-d` is unreachable.
-- [ ] Ensure `disable()` cleanly disconnects all signals, destroys actors, and removes timers.
+- [x] Create `gnome-extension/` with `metadata.json` (`"shell-version": ["42"]`), `extension.js`, `stylesheet.css`, `prefs.js`, and GSettings schema.
+- [x] Build the compact top bar indicator (`✦ 72% · 2h`) using native panel button styling.
+- [x] Build the translucent dropdown popover showing 5h & weekly progress bars, reset countdowns, and a live tasks section.
+- [x] Add optional native blur toggle using `Shell.BlurEffect` (`Shell.BlurMode.BACKGROUND`) with fallback to plain alpha translucency.
+- [x] Fetch `GET /v1/status` asynchronously via `Soup 2.4` (never block the GNOME Shell main thread) and render a clean offline state when `agy-usage-d` is unreachable.
+- [x] Ensure `disable()` cleanly disconnects all signals, destroys actors, aborts Soup session, and removes timers.
 
 ### Phase 3 Pass Test (Exit Criteria)
-1. Extension enables, disables, and re-enables cleanly on **GNOME Shell 42.9** with zero errors in `journalctl` and no leaked timers/actors.
-2. Stopping `agy-usage-d` transitions the UI to a clean offline state; restarting the daemon recovers automatically **without reloading GNOME Shell**.
-3. Switching the shell theme in **GNOME Tweaks** (e.g., Gruvbox → another theme) visibly updates the dropdown colors/styling with zero hardcoded color edits.
+Static verification passed (`glib-compile-schemas --strict`, `jq` metadata validation, `gjs` syntax checks for `extension.js` and `prefs.js`). Live desktop checks to run after login/reload:
+1. [ ] Enable, disable, and re-enable cleanly on **GNOME Shell 42.9** with zero errors in `journalctl` and no leaked timers/actors.
+2. [ ] Stop `agy-usage-d` to confirm offline state; restart to confirm automatic recovery **without reloading GNOME Shell**.
+3. [ ] Switch shell themes in **GNOME Tweaks** to confirm dropdown inherits theme colors automatically.
 
 ---
 

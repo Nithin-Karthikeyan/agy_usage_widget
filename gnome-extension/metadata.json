@@ -1,0 +1,10 @@
+{
+  "uuid": "agy-usage@nithin.local",
+  "name": "AI Usage Monitor",
+  "description": "Lightweight GNOME Shell 42 top-bar indicator, translucent dropdown, and optional desktop widget backed by the local agy-usage-d Rust daemon.",
+  "shell-version": [
+    "42"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.agy-usage",
+  "version": 1
+}

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.agy-usage" path="/org/gnome/shell/extensions/agy-usage/">
+    <key name="daemon-url" type="s">
+      <default>'http://127.0.0.1:47821'</default>
+      <summary>Local daemon base URL</summary>
+      <description>Base URL where agy-usage-d listens on loopback.</description>
+    </key>
+    <key name="poll-interval-seconds" type="i">
+      <default>5</default>
+      <range min="2" max="120"/>
+      <summary>UI refresh interval (seconds)</summary>
+      <description>How often the GNOME extension fetches /v1/status from agy-usage-d.</description>
+    </key>
+    <key name="show-panel-indicator" type="b">
+      <default>true</default>
+      <summary>Show top bar indicator</summary>
+      <description>Display the compact AI quota pill and dropdown menu in the GNOME top bar.</description>
+    </key>
+    <key name="show-desktop-widget" type="b">
+      <default>false</default>
+      <summary>Show pinned desktop widget</summary>
+      <description>Display an optional translucent AI quota card pinned on the desktop background.</description>
+    </key>
+    <key name="enable-blur" type="b">
+      <default>true</default>
+      <summary>Enable native background blur</summary>
+      <description>Apply Shell.BlurEffect behind the dropdown/widget when supported; falls back cleanly to alpha translucency.</description>
+    </key>
+  </schema>
+</schemalist>

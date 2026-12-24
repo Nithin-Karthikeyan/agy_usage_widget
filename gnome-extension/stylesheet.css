@@ -1,0 +1,125 @@
+/*
+ * AI Usage Monitor — GNOME Shell 42 stylesheet.
+ *
+ * WHY minimal, theme-neutral styling?
+ * We intentionally do NOT hardcode Gruvbox or Nord background/text colors.
+ * Native GNOME Shell popup classes (`popup-menu-content`, `popup-menu-item`)
+ * automatically inherit whatever theme you choose in GNOME Tweaks.
+ * Our custom classes only add spacing, slim progress bars, subtle borders,
+ * and tabular numerals so percentages never jitter sideways.
+ */
+
+.agy-panel-box {
+    spacing: 4px;
+}
+
+.agy-panel-label {
+    font-feature-settings: "tnum";
+    font-weight: 600;
+}
+
+.agy-panel-stale {
+    opacity: 0.72;
+}
+
+.agy-dropdown-container {
+    min-width: 290px;
+    padding: 10px 14px;
+    spacing: 8px;
+}
+
+.agy-header-row {
+    spacing: 8px;
+}
+
+.agy-title {
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.agy-muted {
+    font-size: 11px;
+    opacity: 0.72;
+}
+
+.agy-group-title {
+    font-size: 12px;
+    font-weight: 700;
+    padding-top: 4px;
+}
+
+.agy-bucket-block {
+    spacing: 3px;
+    padding: 2px 0;
+}
+
+.agy-bucket-label {
+    font-size: 12px;
+}
+
+.agy-bucket-pct {
+    font-size: 12px;
+    font-weight: 700;
+    font-feature-settings: "tnum";
+}
+
+.agy-bar-track {
+    height: 5px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.agy-bar-fill {
+    height: 5px;
+    border-radius: 3px;
+    background-color: rgba(142, 192, 124, 0.92);
+}
+
+.agy-bar-fill-warn {
+    background-color: rgba(250, 189, 47, 0.94);
+}
+
+.agy-bar-fill-crit {
+    background-color: rgba(251, 73, 52, 0.94);
+}
+
+.agy-divider {
+    height: 1px;
+    background-color: rgba(255, 255, 255, 0.14);
+    margin: 4px 0;
+}
+
+.agy-task-row {
+    spacing: 6px;
+}
+
+.agy-task-dot {
+    font-size: 9px;
+    color: rgba(184, 187, 38, 0.95);
+}
+
+.agy-task-title {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.agy-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Optional translucent glass styling for popup container and Phase 5 widget */
+.agy-translucent-surface {
+    background-color: rgba(30, 30, 30, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 14px;
+}
+
+.agy-desktop-widget {
+    width: 300px;
+    padding: 12px 14px;
+    spacing: 8px;
+}

@@ -26,6 +26,7 @@ struct TranscriptLine {
     content: Option<String>,
     model: Option<String>,
     input_tokens: Option<u64>,
+    cache_read_tokens: Option<u64>,
     output_tokens: Option<u64>,
 }
 
@@ -126,7 +127,7 @@ pub fn parse_transcript_jsonl(
 ) -> Option<ActiveTask> {
     let mut title: Option<String> = None;
     let mut latest_model: Option<String> = None;
-    let mut total_tokens: u64 = 0;
+    let mut latest_context_tokens: u64 = 0;
     let mut last_updated: Option<DateTime<Utc>> = None;
     let mut last_status: Option<String> = None;
     let mut saw_any_valid = false;
@@ -152,9 +153,16 @@ pub fn parse_transcript_jsonl(
             latest_model = Some(model);
         }
 
-        total_tokens = total_tokens
-            .saturating_add(entry.input_tokens.unwrap_or(0))
+        // Match Antigravity's Context Window meter: the LATEST turn's
+        // input + cache_read + output tokens (not the cumulative sum across turns).
+        let turn_tokens = entry
+            .input_tokens
+            .unwrap_or(0)
+            .saturating_add(entry.cache_read_tokens.unwrap_or(0))
             .saturating_add(entry.output_tokens.unwrap_or(0));
+        if turn_tokens > 0 {
+            latest_context_tokens = turn_tokens;
+        }
 
         if let Some(ts) = entry.created_at {
             last_updated = Some(match last_updated {
@@ -200,7 +208,7 @@ pub fn parse_transcript_jsonl(
         provider: "antigravity".to_string(),
         title: display_title,
         model: display_model,
-        tokens_used: total_tokens,
+        tokens_used: latest_context_tokens,
         status,
         updated_at,
     })
@@ -262,8 +270,8 @@ mod tests {
     #[test]
     fn parses_active_transcript_and_formats_model_and_tokens() {
         let sample = r#"{"type":"USER_INPUT","status":"DONE","created_at":"2026-12-25T02:00:00Z","content":"<USER_REQUEST>\n/goal Fix desktop widget UI and tasks\n</USER_REQUEST>"}
-{"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-25T02:01:00Z","model":"gemini-4-neon-medium","input_tokens":1200,"output_tokens":300}
-{"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-25T02:02:00Z","model":"gemini-4-neon-medium","input_tokens":500,"output_tokens":150}
+{"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-25T02:01:00Z","model":"gemini-4-neon-medium","input_tokens":1200,"cache_read_tokens":50000,"output_tokens":300}
+{"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-25T02:02:00Z","model":"gemini-4-neon-medium","input_tokens":2367,"cache_read_tokens":220398,"output_tokens":367}
 {not valid json yet"#;
 
         let mtime = "2026-12-25T02:02:05Z".parse::<DateTime<Utc>>().unwrap();
@@ -274,7 +282,8 @@ mod tests {
         assert_eq!(task.id, "agy-268b8403");
         assert_eq!(task.title, "Fix desktop widget UI and tasks");
         assert_eq!(task.model, "Gemini 4 Neon (Medium)");
-        assert_eq!(task.tokens_used, 2150);
+        // Uses latest turn context window (2367 + 220398 + 367), not cumulative sum.
+        assert_eq!(task.tokens_used, 223_132);
         assert_eq!(task.status, TaskStatus::Running);
     }
 

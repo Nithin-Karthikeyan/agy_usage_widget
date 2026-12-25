@@ -78,6 +78,22 @@
 
 .agy-bar-track {
     height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.agy-bar-fill {
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(142, 192, 124, 0.95);
+}
+
+.agy-bar-fill-warn {
+    background-color: rgba(250, 189, 47, 0.96);
+}
+
+.agy-bar-fill-crit {
+    background-color: rgba(251, 73, 52, 0.96);
 }
 
 .agy-divider {

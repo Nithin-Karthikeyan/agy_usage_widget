@@ -98,70 +98,62 @@ function applyOptionalBlur(actor, enabled) {
     }
 }
 
-function drawRoundedRect(cr, x, y, width, height, radius) {
-    if (width <= 0 || height <= 0)
-        return;
-    const r = Math.min(radius, width / 2, height / 2);
-    cr.newSubPath();
-    cr.arc(x + width - r, y + r, r, -Math.PI / 2, 0);
-    cr.arc(x + width - r, y + height - r, r, 0, Math.PI / 2);
-    cr.arc(x + r, y + height - r, r, Math.PI / 2, Math.PI);
-    cr.arc(x + r, y + r, r, Math.PI, (3 * Math.PI) / 2);
-    cr.closePath();
-}
-
-function fillColorForPercent(percent) {
-    if (percent <= 20)
-        return [251 / 255, 73 / 255, 52 / 255, 0.96];   // critical red
-    if (percent <= 45)
-        return [250 / 255, 189 / 255, 47 / 255, 0.96];  // warning amber
-    return [142 / 255, 192 / 255, 124 / 255, 0.95];     // healthy green
-}
-
 function buildProgressBar(fraction, percent) {
     const clamped = Math.max(0, Math.min(1, fraction || 0));
 
-    // St.DrawingArea draws directly in exact allocated surface coordinates,
-    // avoiding Clutter allocation/scaling bugs that caused 100% bars to stop short.
-    const area = new St.DrawingArea({
+    // Horizontal St.BoxLayout track — always visible via CSS background-color,
+    // never relies on Cairo or St.DrawingArea.
+    const track = new St.BoxLayout({
         style_class: 'agy-bar-track',
+        vertical: false,
         x_expand: true,
         y_align: Clutter.ActorAlign.CENTER,
-        height: 6,
     });
 
-    area.connect('repaint', (widget) => {
-        const [width, height] = widget.get_surface_size();
-        if (width <= 0 || height <= 0)
+    // 0% -> completely empty track (no green sliver).
+    if (clamped <= 0)
+        return track;
+
+    let fillClass = 'agy-bar-fill';
+    if (percent <= 20)
+        fillClass += ' agy-bar-fill-crit';
+    else if (percent <= 45)
+        fillClass += ' agy-bar-fill-warn';
+
+    // 100% -> let Clutter expand the fill edge-to-edge natively (zero pixel math!).
+    if (clamped >= 0.999) {
+        const fill = new St.Widget({
+            style_class: fillClass,
+            x_expand: true,
+            x_align: Clutter.ActorAlign.FILL,
+        });
+        track.add_child(fill);
+        return track;
+    }
+
+    // Between 0% and 100%: start with a sensible width, then sync to exact track width.
+    const fill = new St.Widget({
+        style_class: fillClass,
+        x_expand: false,
+        x_align: Clutter.ActorAlign.START,
+    });
+    fill.set_style(`width: ${Math.max(2, Math.round(276 * clamped))}px;`);
+    track.add_child(fill);
+
+    let lastAppliedWidth = -1;
+    track.connect('notify::allocation', () => {
+        const box = track.get_allocation_box();
+        const trackWidth = Math.max(0, Math.round(box.x2 - box.x1));
+        if (trackWidth <= 0)
             return;
-
-        const cr = widget.get_context();
-        const radius = height / 2;
-
-        // Clip to the full pill track so tiny values (e.g. 1%) stay cleanly rounded.
-        drawRoundedRect(cr, 0, 0, width, height, radius);
-        cr.setSourceRGBA(1, 1, 1, 0.16);
-        cr.fillPreserve();
-        cr.clip();
-
-        // 0% -> completely empty; 100% -> exact full `width`; linear in between.
-        let fillWidth = 0;
-        if (clamped >= 0.999)
-            fillWidth = width;
-        else if (clamped > 0)
-            fillWidth = Math.max(1, width * clamped);
-
-        if (fillWidth > 0) {
-            const [r, g, b, a] = fillColorForPercent(percent);
-            drawRoundedRect(cr, 0, 0, fillWidth, height, radius);
-            cr.setSourceRGBA(r, g, b, a);
-            cr.fill();
+        const target = Math.max(2, Math.min(trackWidth, Math.round(trackWidth * clamped)));
+        if (target !== lastAppliedWidth) {
+            lastAppliedWidth = target;
+            fill.set_style(`width: ${target}px;`);
         }
-
-        cr.$dispose();
     });
 
-    return area;
+    return track;
 }
 
 function populateUsageCard(container, statusData, isOffline, onRefresh) {
